@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facial Recognition Interface with Name Editing</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .upload-section, .recognize-section {
+            text-align: center;
+            margin: 30px 0;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #f9f9f9;
+        }
+        .section-title {
+            margin-top: 0;
+            color: #333;
+        }
+        .upload-btn, .recognize-btn, .update-btn, .delete-btn {
+            padding: 12px 24px;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 5px;
+        }
+        .upload-btn {
+            background-color: #4CAF50;
+        }
+        .upload-btn:hover {
+            background-color: #45a049;
+        }
+        .recognize-btn {
+            background-color: #2196F3;
+        }
+        .recognize-btn:hover {
+            background-color: #0b7dda;
+        }
+        .update-btn {
+            background-color: #007bff;
+        }
+        .update-btn:hover {
+            background-color: #0056b3;
+        }
+        .delete-btn {
+            background-color: #dc3545;
+        }
+        .delete-btn:hover {
+            background-color: #c82333;
+        }
+        .image-preview {
+            margin: 20px 0;
+            text-align: center;
+        }
+        .image-preview img {
+            max-width: 100%;
+            max-height: 300px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+        }
+        .results {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #f9f9f9;
+            border-radius: 5px;
+            display: none;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .image-names-section {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #eef7ff;
+            border-radius: 5px;
+        }
+        .image-name-item {
+            margin: 10px 0;
+            padding: 10px;
+            background-color: white;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+        }
+        .image-name-label {
+            flex: 1;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .image-name-input {
+            flex: 2;
+            padding: 5px;
+            border: 1px solid #ccc;
+            border-radius: 3px;
+            margin-right: 10px;
+        }
+        .action-buttons {
+            display: flex;
+            gap: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Facial Recognition System with Name Editing</h1>
+        
+        <div class="upload-section">
+            <h3 class="section-title">Upload New Image</h3>
+            <form id="upload-form" enctype="multipart/form-data">
+                <input type="file" id="upload-file-input" name="file" accept="image/*" required>
+                <br><br>
+                <button type="submit" class="upload-btn">Upload Image Only</button>
+            </form>
+        </div>
+        
+        <div class="recognize-section">
+            <h3 class="section-title">Recognize Face</h3>
+            <form id="recognize-form" enctype="multipart/form-data">
+                <input type="file" id="recognize-file-input" name="file" accept="image/*" required>
+                <br><br>
+                <button type="submit" class="recognize-btn">Recognize Face Only</button>
+            </form>
+        </div>
+        
+        <div class="room-analysis-section">
+            <h3 class="section-title">Analyze Room Image</h3>
+            <form id="room-analysis-form" enctype="multipart/form-data">
+                <input type="file" id="room-file-input" name="file" accept="image/*" required>
+                <br><br>
+                <label for="threshold-input">Recognition Threshold (lower = stricter):</label>
+                <input type="number" id="threshold-input" name="threshold" value="20.0" step="0.1" min="1" max="100">
+                <br><br>
+                <button type="submit" class="recognize-btn" style="background-color: #ff9800;">Count Faces in Room</button>
+            </form>
+        </div>
+        
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Analyzing facial features...</p>
+        </div>
+        
+        <div class="image-preview" id="image-preview">
+            <h3>Uploaded Image:</h3>
+            <img id="preview" src="" alt="Preview will appear here">
+        </div>
+        
+        <div class="results" id="results">
+            <h3>Recognition Results:</h3>
+            <p id="result-text"></p>
+        </div>
+        
+        <div class="image-names-section">
+            <h3>Stored Images (Editable & Deletable):</h3>
+            <div id="image-names-container">
+                <!-- Image names will be populated here by JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Upload form handler - only uploads without recognition
+        document.getElementById('upload-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            const fileInput = document.getElementById('upload-file-input');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                alert('Please select an image file');
+                return;
+            }
+            
+            formData.append('file', file);
+            
+            // Show loading indicator
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('results').style.display = 'none';
+            
+            // Send the image to the server
+            fetch('/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('loading').style.display = 'none';
+                
+                if (data.success) {
+                    // Display the uploaded image
+                    document.getElementById('preview').src = 'data:image/png;base64,' + data.image;
+                    document.getElementById('image-preview').style.display = 'block';
+                    
+                    // Display a success message
+                    document.getElementById('result-text').textContent = 'Image uploaded successfully with name: ' + data.saved_name;
+                    document.getElementById('results').style.display = 'block';
+                    
+                    // Refresh the image names list
+                    loadAndDisplayImageNames();
+                } else {
+                    alert('Error: ' + (data.error || 'Unknown error occurred'));
+                }
+            })
+            .catch(error => {
+                document.getElementById('loading').style.display = 'none';
+                console.error('Error:', error);
+                alert('An error occurred while processing your request');
+            });
+        });
+        
+        // Recognize form handler - only recognizes without uploading
+        document.getElementById('recognize-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            const fileInput = document.getElementById('recognize-file-input');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                alert('Please select an image file');
+                return;
+            }
+            
+            formData.append('file', file);
+            
+            // Show loading indicator
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('results').style.display = 'none';
+            
+            // Send the image to the server for recognition
+            fetch('/recognize', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('loading').style.display = 'none';
+                
+                if (data.success) {
+                    // Display the uploaded image
+                    document.getElementById('preview').src = 'data:image/png;base64,' + data.image;
+                    document.getElementById('image-preview').style.display = 'block';
+                    
+                    // Display the recognition results
+                    document.getElementById('result-text').textContent = data.result;
+                    document.getElementById('results').style.display = 'block';
+                } else {
+                    alert('Error: ' + (data.error || 'Unknown error occurred'));
+                }
+            })
+            .catch(error => {
+                document.getElementById('loading').style.display = 'none';
+                console.error('Error:', error);
+                alert('An error occurred while processing your request');
+            });
+        });
+        
+        // Preview image when selected for upload
+        document.getElementById('upload-file-input').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    document.getElementById('preview').src = event.target.result;
+                    document.getElementById('image-preview').style.display = 'block';
+                }
+                reader.readAsDataURL(file);
+            }
+        });
+        
+        // Preview image when selected for recognition
+        document.getElementById('recognize-file-input').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    document.getElementById('preview').src = event.target.result;
+                    document.getElementById('image-preview').style.display = 'block';
+                }
+                reader.readAsDataURL(file);
+            }
+        });
+        
+        // Function to load and display image names
+        function loadAndDisplayImageNames() {
+            fetch('/image_names')
+                .then(response => response.json())
+                .then(data => {
+                    const container = document.getElementById('image-names-container');
+                    container.innerHTML = '';
+                    
+                    data.image_names.forEach((name, index) => {
+                        const item = document.createElement('div');
+                        item.className = 'image-name-item';
+                        
+                        const label = document.createElement('span');
+                        label.className = 'image-name-label';
+                        label.textContent = 'Index ' + index + ': ';
+                        
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.value = name;
+                        input.className = 'image-name-input';
+                        input.id = 'name-input-' + index;
+                        
+                        const updateButton = document.createElement('button');
+                        updateButton.textContent = 'Update';
+                        updateButton.className = 'update-btn';
+                        updateButton.onclick = function() {
+                            updateImageName(index, input.value);
+                        };
+                        
+                        const deleteButton = document.createElement('button');
+                        deleteButton.textContent = 'Delete';
+                        deleteButton.className = 'delete-btn';
+                        deleteButton.onclick = function() {
+                            if(confirm('Are you sure you want to delete this image?')) {
+                                deleteImage(index);
+                            }
+                        };
+                        
+                        item.appendChild(label);
+                        item.appendChild(input);
+                        
+                        const buttonContainer = document.createElement('div');
+                        buttonContainer.className = 'action-buttons';
+                        buttonContainer.appendChild(updateButton);
+                        buttonContainer.appendChild(deleteButton);
+                        
+                        item.appendChild(buttonContainer);
+                        container.appendChild(item);
+                    });
+                })
+                .catch(error => {
+                    console.error('Error loading image names:', error);
+                });
+        }
+        
+        // Function to update an image name
+        function updateImageName(index, newName) {
+            fetch('/update_name', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    index: index,
+                    name: newName
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Name updated successfully for index ' + index);
+                    // Refresh the image names list
+                    loadAndDisplayImageNames();
+                } else {
+                    alert('Error updating name: ' + data.error);
+                }
+            })
+            .catch(error => {
+                console.error('Error updating name:', error);
+                alert('An error occurred while updating the name');
+            });
+        }
+        
+        // Function to delete an image
+        function deleteImage(index) {
+            fetch('/delete_image', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    index: index
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Image deleted successfully for index ' + index);
+                    // Refresh the image names list
+                    loadAndDisplayImageNames();
+                } else {
+                    alert('Error deleting image: ' + data.error);
+                }
+            })
+            .catch(error => {
+                console.error('Error deleting image:', error);
+                alert('An error occurred while deleting the image');
+            });
+        }
+        
+        // Room analysis form handler
+        document.getElementById('room-analysis-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            const fileInput = document.getElementById('room-file-input');
+            const file = fileInput.files[0];
+            const thresholdInput = document.getElementById('threshold-input');
+            const threshold = thresholdInput ? thresholdInput.value : '20.0';
+            
+            if (!file) {
+                alert('Please select an image file');
+                return;
+            }
+            
+            formData.append('file', file);
+            formData.append('threshold', threshold);
+            
+            // Show loading indicator
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('results').style.display = 'none';
+            
+            // Send the image to the server for room analysis
+            fetch('/count_faces_in_room', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('loading').style.display = 'none';
+                
+                if (data.success) {
+                    // Display the uploaded image
+                    document.getElementById('preview').src = 'data:image/png;base64,' + data.image;
+                    document.getElementById('image-preview').style.display = 'block';
+                    
+                    // Create detailed results
+                    let resultText = data.message + '<br><br>';
+                    resultText += `<strong>Threshold used:</strong> ${data.threshold}<br><br>`;
+                    resultText += '<strong>Face Details:</strong><br>';
+                    data.recognized_faces.forEach((face, index) => {
+                        const confidence = face.confidence ? `Confidence: ${(face.confidence * 100).toFixed(1)}%` : '';
+                        resultText += `Face ${index + 1}: ${face.name} (Distance: ${face.distance.toFixed(2)}, ${confidence})<br>`;
+                    });
+                    
+                    document.getElementById('result-text').innerHTML = resultText;
+                    document.getElementById('results').style.display = 'block';
+                } else {
+                    alert('Error: ' + (data.error || 'Unknown error occurred'));
+                }
+            })
+            .catch(error => {
+                document.getElementById('loading').style.display = 'none';
+                console.error('Error:', error);
+                alert('An error occurred while processing your request');
+            });
+        });
+        
+        // Preview image when selected for room analysis
+        document.getElementById('room-file-input').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    document.getElementById('preview').src = event.target.result;
+                    document.getElementById('image-preview').style.display = 'block';
+                }
+                reader.readAsDataURL(file);
+            }
+        });
+        
+        // Load image names when the page loads
+        window.onload = function() {
+            loadAndDisplayImageNames();
+        };
+    </script>
+</body>
+</html>
